@@ -1,819 +1,794 @@
-// npm install lucide-react recharts
+// npm install lucide-react recharts firebase
+import React, { useState, useEffect, useRef } from 'react';
+import { initializeApp, getApps, getApp } from 'firebase/app';
+import { getAuth, signInAnonymously } from 'firebase/auth';
+import { getFirestore, doc, setDoc, onSnapshot } from 'firebase/firestore';
+import { Check, X, Home, ChevronRight, RefreshCw, BarChart2, BookOpen, User, ArrowRight, HelpCircle } from 'lucide-react';
+import { Radar, RadarChart, PolarGrid, PolarAngleAxis, PolarRadiusAxis, ResponsiveContainer } from 'recharts';
 
-import React, { useState, useEffect, useMemo } from 'react';
-import { 
-  BookOpen, 
-  CheckCircle, 
-  XCircle, 
-  AlertTriangle, 
-  RotateCcw, 
-  Home, 
-  Play, 
-  Check, 
-  X, 
-  List, 
-  Trash2,
-  ChevronRight 
-} from 'lucide-react';
-import { PieChart, Pie, Cell, ResponsiveContainer, Legend, Tooltip } from 'recharts';
+const APP_ID = "QuizApp_OM_PastExam_3_6_001";
 
-// -----------------------------------------------------------------------------
-// データ定義 (問題集の内容)
-// -----------------------------------------------------------------------------
+const firebaseConfig = {
+  apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
+  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
+  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID,
+  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET,
+  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID,
+  appId: import.meta.env.VITE_FIREBASE_APP_ID,
+};
 
-const PROBLEMS = [
+const app = getApps().length === 0 ? initializeApp(firebaseConfig) : getApp();
+const auth = getAuth(app);
+const db = getFirestore(app);
+
+// 画像・テーブルのインラインSVG/HTMLコンポーネント
+const renderQuestionDiagram = (id) => {
+  if (id === 6) {
+    return (
+      <div className="w-full overflow-x-auto my-6">
+        <div className="text-slate-300 mb-2 font-bold text-sm">【調査結果】</div>
+        <table className="w-full text-sm text-left text-slate-300 border-collapse border border-slate-700 shadow-lg">
+          <thead className="bg-slate-800 text-slate-100">
+            <tr>
+              <th className="border border-slate-700 px-4 py-3">設備</th>
+              <th className="border border-slate-700 px-4 py-3">稼働時間(h)</th>
+              <th className="border border-slate-700 px-4 py-3">故障回数(回)</th>
+              <th className="border border-slate-700 px-4 py-3">修復時間(h)</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr className="bg-slate-900/50 hover:bg-slate-800 transition-colors">
+              <td className="border border-slate-700 px-4 py-3 font-bold text-indigo-300">A</td>
+              <td className="border border-slate-700 px-4 py-3">100</td>
+              <td className="border border-slate-700 px-4 py-3">10</td>
+              <td className="border border-slate-700 px-4 py-3">140</td>
+            </tr>
+            <tr className="bg-slate-900/80 hover:bg-slate-800 transition-colors">
+              <td className="border border-slate-700 px-4 py-3 font-bold text-sky-300">B</td>
+              <td className="border border-slate-700 px-4 py-3">200</td>
+              <td className="border border-slate-700 px-4 py-3">5</td>
+              <td className="border border-slate-700 px-4 py-3">40</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    );
+  }
+  if (id === 9) {
+    return (
+      <div className="bg-slate-800/80 p-6 rounded-xl border border-slate-600 my-6 text-slate-200 text-sm w-fit mx-auto shadow-inner">
+        <div className="font-bold mb-4 text-indigo-300 border-b border-slate-600 pb-2 flex items-center gap-2">
+          <BookOpen size={18}/> 自主保全の7つのステップ
+        </div>
+        <div className="flex flex-col gap-3 font-medium">
+          <div className="flex items-center gap-3">１． <span className="inline-block border-b-2 border-indigo-400 w-40 text-center text-yellow-300 pb-1">（　Ａ　）</span></div>
+          <div className="flex items-center gap-3">２． <span className="w-40 pl-2">発生源･困難個所対策</span></div>
+          <div className="flex items-center gap-3">３． <span className="inline-block border-b-2 border-indigo-400 w-40 text-center text-yellow-300 pb-1">（　Ｂ　）</span></div>
+          <div className="flex items-center gap-3">４． <span className="w-40 pl-2">総点検</span></div>
+          <div className="flex items-center gap-3">５． <span className="w-40 pl-2">自主点検</span></div>
+          <div className="flex items-center gap-3">６． <span className="inline-block border-b-2 border-indigo-400 w-40 text-center text-yellow-300 pb-1">（　Ｃ　）</span></div>
+          <div className="flex items-center gap-3">７． <span className="w-40 pl-2">自主管理の徹底</span></div>
+        </div>
+      </div>
+    );
+  }
+  return null;
+};
+
+const renderExplanationDiagram = (id) => {
+  if (id === 1) {
+    return (
+      <div className="w-full overflow-x-auto mt-6 bg-slate-900 p-6 rounded-xl border border-slate-700 shadow-lg">
+        <div className="text-slate-300 mb-4 font-bold text-sm">【特性要因図のイメージ】</div>
+        <svg viewBox="0 0 500 220" className="w-full min-w-[400px] h-auto drop-shadow-md">
+          <line x1="50" y1="110" x2="400" y2="110" stroke="#818cf8" strokeWidth="6" strokeLinecap="round" />
+          <polygon points="400,95 425,110 400,125" fill="#818cf8" />
+          <rect x="435" y="90" width="65" height="40" rx="4" fill="#312e81" stroke="#6366f1" strokeWidth="2" />
+          <text x="467" y="115" fill="#f8fafc" fontSize="14" fontWeight="bold" textAnchor="middle">特性</text>
+          <text x="467" y="145" fill="#94a3b8" fontSize="12" textAnchor="middle">(結果)</text>
+          
+          <line x1="150" y1="30" x2="200" y2="110" stroke="#cbd5e1" strokeWidth="3" strokeLinecap="round" />
+          <line x1="270" y1="30" x2="320" y2="110" stroke="#cbd5e1" strokeWidth="3" strokeLinecap="round" />
+          <rect x="110" y="10" width="70" height="26" rx="4" fill="#1e293b" stroke="#475569" />
+          <text x="145" y="27" fill="#f1f5f9" fontSize="12" textAnchor="middle">要因 (人)</text>
+          <rect x="230" y="10" width="70" height="26" rx="4" fill="#1e293b" stroke="#475569" />
+          <text x="265" y="27" fill="#f1f5f9" fontSize="12" textAnchor="middle">要因 (機械)</text>
+
+          <line x1="150" y1="190" x2="200" y2="110" stroke="#cbd5e1" strokeWidth="3" strokeLinecap="round" />
+          <line x1="270" y1="190" x2="320" y2="110" stroke="#cbd5e1" strokeWidth="3" strokeLinecap="round" />
+          <rect x="110" y="184" width="70" height="26" rx="4" fill="#1e293b" stroke="#475569" />
+          <text x="145" y="201" fill="#f1f5f9" fontSize="12" textAnchor="middle">要因 (材料)</text>
+          <rect x="230" y="184" width="70" height="26" rx="4" fill="#1e293b" stroke="#475569" />
+          <text x="265" y="201" fill="#f1f5f9" fontSize="12" textAnchor="middle">要因 (方法)</text>
+        </svg>
+      </div>
+    );
+  }
+  if (id === 6) {
+    return (
+      <div className="w-full overflow-x-auto mt-6">
+        <table className="w-full text-sm text-left text-slate-300 border-collapse border border-slate-700 shadow-lg">
+          <thead className="bg-slate-800 text-slate-100">
+            <tr>
+              <th className="border border-slate-700 px-4 py-3">設備</th>
+              <th className="border border-slate-700 px-4 py-3">MTBF (稼働時間/故障回数)</th>
+              <th className="border border-slate-700 px-4 py-3">MTTR (修復時間/故障回数)</th>
+              <th className="border border-slate-700 px-4 py-3">可用率 (稼働時間/総時間)</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr className="bg-slate-900/50">
+              <td className="border border-slate-700 px-4 py-3 font-bold">A</td>
+              <td className="border border-slate-700 px-4 py-3">10 h</td>
+              <td className="border border-slate-700 px-4 py-3">14 h</td>
+              <td className="border border-slate-700 px-4 py-3">100 / 240 ≒ 41.7%</td>
+            </tr>
+            <tr className="bg-slate-900/80">
+              <td className="border border-slate-700 px-4 py-3 font-bold">B</td>
+              <td className="border border-slate-700 px-4 py-3 text-indigo-400 font-bold">40 h (長い)</td>
+              <td className="border border-slate-700 px-4 py-3">8 h</td>
+              <td className="border border-slate-700 px-4 py-3 text-indigo-400 font-bold">200 / 240 ≒ 83.3% (高い)</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    );
+  }
+  if (id === 7) {
+    return (
+      <div className="w-full overflow-x-auto mt-6 bg-slate-900 p-6 rounded-xl border border-slate-700 shadow-lg">
+        <div className="text-slate-300 mb-4 font-bold text-sm">【保全活動の種類】</div>
+        <svg viewBox="0 0 600 300" className="w-full min-w-[500px] h-auto drop-shadow-md">
+          <rect x="30" y="130" width="100" height="40" rx="6" fill="#312e81" stroke="#6366f1" strokeWidth="2" />
+          <text x="80" y="155" fill="#f8fafc" fontSize="14" fontWeight="bold" textAnchor="middle">保全活動</text>
+          
+          <line x1="130" y1="150" x2="180" y2="150" stroke="#94a3b8" strokeWidth="2" />
+          <line x1="180" y1="70" x2="180" y2="230" stroke="#94a3b8" strokeWidth="2" />
+
+          <line x1="180" y1="70" x2="220" y2="70" stroke="#94a3b8" strokeWidth="2" />
+          <line x1="180" y1="230" x2="220" y2="230" stroke="#94a3b8" strokeWidth="2" />
+          
+          <text x="230" y="65" fill="#cbd5e1" fontSize="12">設備を維持する活動</text>
+          <text x="230" y="225" fill="#cbd5e1" fontSize="12">設備を改善する活動</text>
+
+          <line x1="335" y1="70" x2="360" y2="70" stroke="#94a3b8" strokeWidth="2" />
+          <line x1="360" y1="40" x2="360" y2="100" stroke="#94a3b8" strokeWidth="2" />
+          <line x1="360" y1="40" x2="390" y2="40" stroke="#94a3b8" strokeWidth="2" />
+          <line x1="360" y1="100" x2="390" y2="100" stroke="#94a3b8" strokeWidth="2" />
+
+          <rect x="390" y="20" width="90" height="40" rx="4" fill="#1e293b" stroke="#475569" strokeWidth="2" />
+          <text x="435" y="45" fill="#e2e8f0" fontSize="13" fontWeight="bold" textAnchor="middle">予防保全</text>
+
+          <rect x="390" y="80" width="90" height="40" rx="4" fill="#1e293b" stroke="#475569" strokeWidth="2" />
+          <text x="435" y="105" fill="#e2e8f0" fontSize="13" fontWeight="bold" textAnchor="middle">事後保全</text>
+
+          <line x1="480" y1="40" x2="510" y2="40" stroke="#94a3b8" strokeWidth="2" />
+          <line x1="510" y1="20" x2="510" y2="60" stroke="#94a3b8" strokeWidth="2" />
+          <line x1="510" y1="20" x2="530" y2="20" stroke="#94a3b8" strokeWidth="2" />
+          <line x1="510" y1="60" x2="530" y2="60" stroke="#94a3b8" strokeWidth="2" />
+          <text x="540" y="25" fill="#cbd5e1" fontSize="12">定期保全</text>
+          <text x="540" y="65" fill="#cbd5e1" fontSize="12">集中保全</text>
+
+          <line x1="335" y1="230" x2="360" y2="230" stroke="#94a3b8" strokeWidth="2" />
+          <line x1="360" y1="200" x2="360" y2="260" stroke="#94a3b8" strokeWidth="2" />
+          <line x1="360" y1="200" x2="390" y2="200" stroke="#94a3b8" strokeWidth="2" />
+          <line x1="360" y1="260" x2="390" y2="260" stroke="#94a3b8" strokeWidth="2" />
+
+          <rect x="390" y="180" width="90" height="40" rx="4" fill="#1e293b" stroke="#475569" strokeWidth="2" />
+          <text x="435" y="205" fill="#e2e8f0" fontSize="13" fontWeight="bold" textAnchor="middle">改良保全</text>
+
+          <rect x="390" y="240" width="90" height="40" rx="4" fill="#1e293b" stroke="#475569" strokeWidth="2" />
+          <text x="435" y="265" fill="#e2e8f0" fontSize="13" fontWeight="bold" textAnchor="middle">保全予防</text>
+        </svg>
+      </div>
+    );
+  }
+  return null;
+};
+
+const QUESTIONS = [
   {
     id: 1,
-    year: "令和元年 第11問",
     title: "QC7つ道具",
+    badge: "令和元年 第11問",
     question: "QC7つ道具に関する記述として、最も適切なものはどれか。",
     options: [
-      "管理図は、2つの対になったデータをXY軸上に表した図である。",
-      "特性要因図は、原因と結果の関係を魚の骨のように表した図である。",
-      "パレート図は、不適合の原因を発生件数の昇順に並べた図である。",
-      "ヒストグラムは、時系列データを折れ線グラフで表した図である。"
+      "ア　管理図は、2つの対になったデータをXY軸上に表した図である。",
+      "イ　特性要因図は、原因と結果の関係を魚の骨のように表した図である。",
+      "ウ　パレート図は、不適合の原因を発生件数の昇順に並べた図である。",
+      "エ　ヒストグラムは、時系列データを折れ線グラフで表した図である。"
     ],
-    answerIndex: 1, // イ
-    explanation: (
-      <div className="space-y-4">
-        <p><strong>正解：イ</strong></p>
-        <p>本問は、QC7つ道具の定義に関する問題です。</p>
-        <ul className="list-disc pl-5 space-y-2">
-          <li>
-            <strong>ア：不適切</strong><br/>
-            管理図は、時系列の変化を折れ線グラフで表し、管理限界線（UCL/LCL）を用いて工程が安定状態にあるかを判断する図です。「2つの対になったデータをXY軸上」に表すのは「散布図」です。
-          </li>
-          <li>
-            <strong>イ：適切</strong><br/>
-            特性要因図は、結果（特性）に対して、どのような要因が影響しているかを系統的に整理した図です。その形状から「フィッシュボーン・ダイアグラム（魚の骨図）」とも呼ばれます。
-          </li>
-          <li>
-            <strong>ウ：不適切</strong><br/>
-            パレート図は、データを項目別に分類して大きさの順（降順）に並べた棒グラフと、その累積構成比を表す折れ線グラフを組み合わせた図です。「昇順」ではありません。
-          </li>
-          <li>
-            <strong>エ：不適切</strong><br/>
-            ヒストグラムは、データのばらつきの分布状態を見るために、度数分布表を柱状グラフ（棒グラフ）で表したものです。「時系列データを折れ線グラフ」ではありません。
-          </li>
-        </ul>
-      </div>
-    )
+    answer: 1,
+    explanation: `解答：イ\n本問は、QC７つ道具に関する問題です。\n\n選択肢アですが、管理図は２つの対になったデータではなく、観測した個々のデータを表したグラフです。従って、不適切な記述です。\n\n選択肢イですが、特性要因図は、原因（要因）と結果（特性）の関係を魚の骨のように表わすことで、複合的な要因を整理する手法です。従って、適切な記述です。\n\n選択肢ウですが、パレート図は、不適合の原因を発生件数の昇順ではなく、降順で並べた図です。\n\n選択肢エですが、時系列データを折れ線グラフではなく、棒グラフで表した図です。従って、不適切な記述です。`
   },
   {
     id: 2,
-    year: "令和4年 第11問",
     title: "QC7つ道具と新QC7つ道具",
+    badge: "令和4年 第11問",
     question: "QC7つ道具と新QC7つ道具に関する記述として、最も適切なものはどれか。",
     options: [
-      "管理図は、時系列データをヒストグラムで表した図である。",
-      "散布図は、不具合を原因別に集計し、件数が多い順に並べた図である。",
-      "特性要因図は、原因と結果、目的と手段などが複雑に絡み合った問題の因果関係を表した図である。",
-      "パレート図は、項目別に層別して出現頻度の高い順に並べるとともに、累積和を表した図である。",
-      "連関図は、原因と結果の関係を魚の骨のように表した図である。"
+      "ア　管理図は、時系列データをヒストグラムで表した図である。",
+      "イ　散布図は、不具合を原因別に集計し、件数が多い順に並べた図である。",
+      "ウ　特性要因図は、原因と結果、目的と手段などが複雑に絡み合った問題の因果関係を表した図である。",
+      "エ　パレート図は、項目別に層別して出現頻度の高い順に並べるとともに、累積和を表した図である。",
+      "オ　連関図は、原因と結果の関係を魚の骨のように表した図である。"
     ],
-    answerIndex: 3, // エ
-    explanation: (
-      <div className="space-y-4">
-        <p><strong>正解：エ</strong></p>
-        <div className="bg-gray-100 p-3 rounded text-sm">
-          <p className="font-bold">参考：ツールの分類</p>
-          <ul className="list-disc pl-5">
-            <li><strong>QC7つ道具(数値データ分析):</strong> パレート図、特性要因図、グラフ、管理図、チェックシート、散布図、ヒストグラム</li>
-            <li><strong>新QC7つ道具(言語データ整理):</strong> 親和図法、連関図法、系統図法、マトリックス図法、アローダイアグラム法、PDPC法、マトリックスデータ解析法</li>
-          </ul>
-        </div>
-        <ul className="list-disc pl-5 space-y-2">
-          <li><strong>ア：不適切</strong> 管理図は折れ線グラフです。</li>
-          <li><strong>イ：不適切</strong> 散布図は2変数の相関を見るXYプロットです。記述はパレート図の内容に近いです。</li>
-          <li><strong>ウ：不適切</strong> 記述は「連関図法」の説明です。特性要因図は要因を整理するもので、複雑に絡み合った因果関係（ループなど）までは表現しません。</li>
-          <li><strong>エ：適切</strong> パレート図の定義通りです。ABC分析などに用いられます。</li>
-          <li><strong>オ：不適切</strong> 魚の骨のように表すのは「特性要因図」です。</li>
-        </ul>
-      </div>
-    )
+    answer: 3,
+    explanation: `解答：エ\nQC7つ道具と新QC7つ道具に関する出題です。各ツールの特徴について、基本的な内容が問われています。\nQC7つ道具は、品質の改善活動をするための手法を7つ集めたものです。品質を向上させるための数値データを使った分析が中心で、①管理図、②パレート図、③ヒストグラム、④散布図、⑤特性要因図、⑥チェックシート、⑦層別があります。\n新QC7つ道具は、言語データを使って情報を整理し、発想を導くための手法を7つにまとめたものです。新QC7つ道具には、①親和図法、②連関図法、③系統図法、④マトリックス図法、⑤マトリックスデータ解析法、⑥PDPC法、⑦アロー・ダイヤグラム法があります。\n\n選択肢アは不適切な記述です。管理図は、測定した値を折れ線グラフにした図です。\n選択肢イは不適切な記述です。本肢はパレート図の説明です。散布図とは、2つの特性をX軸とY軸に取り、データを点でプロットしたものです。\n選択肢ウは不適切な記述です。本肢は連関図法の説明です。特性要因図とは、ある特性とそれをもたらす様々な要因の関係を図で表したものです。\n選択肢エは適切な記述です。パレート図は、項目別に不良数などの件数を数えて、多い順に並べたグラフです。\n選択肢オは不適切な記述です。本肢は特性要因図の説明です。連関図とは、原因と結果、目的と手段が絡みあった問題について、関係を明確にする手法です。`
   },
   {
     id: 3,
-    year: "平成25年 第5問",
     title: "設計・製造段階における品質",
+    badge: "平成25年 第5問",
     question: "設計・製造段階における品質に関する記述として、最も適切なものはどれか。",
     options: [
-      "製造品質は、製造段階で責任を持つべき品質であり、｢ねらいの品質｣と呼ばれている。",
-      "設計品質は、品質特性に対する品質目標であり、｢できばえの品質｣と呼ばれている。",
-      "代用特性は、品質特性を直接測定することが困難な場合に、その代わりとして用いられる特性である。",
-      "品質特性は、顧客の要求をそのまま表現した特性であり、製品価格もその1つである。"
+      "ア　製造品質は、製造段階で責任を持つべき品質であり、｢ねらいの品質｣と呼ばれている。",
+      "イ　設計品質は、品質特性に対する品質目標であり、｢できばえの品質｣と呼ばれている。",
+      "ウ　代用特性は、品質特性を直接測定することが困難な場合に、その代わりとして用いられる特性である。",
+      "エ　品質特性は、顧客の要求をそのまま表現した特性であり、製品価格もその1つである。"
     ],
-    answerIndex: 2, // ウ
-    explanation: (
-      <div className="space-y-4">
-        <p><strong>正解：ウ</strong></p>
-        <table className="min-w-full border text-sm">
-          <thead>
-            <tr className="bg-gray-200">
-              <th className="border p-1">用語</th>
-              <th className="border p-1">別名</th>
-              <th className="border p-1">説明</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr>
-              <td className="border p-1 font-bold">設計品質</td>
-              <td className="border p-1">ねらいの品質</td>
-              <td className="border p-1">顧客の要求を満たすために目標として設定した品質。</td>
-            </tr>
-            <tr>
-              <td className="border p-1 font-bold">製造品質</td>
-              <td className="border p-1">できばえの品質</td>
-              <td className="border p-1">製造段階で結果として実現された品質（適合の品質）。</td>
-            </tr>
-          </tbody>
-        </table>
-        <ul className="list-disc pl-5 space-y-2 mt-2">
-          <li><strong>ア・イ：不適切</strong> 「設計＝ねらい」「製造＝できばえ」という組み合わせが逆になっています。</li>
-          <li><strong>ウ：適切</strong> 真の特性（顧客が求める抽象的な要求など）を測定可能な物理的・化学的特性に置き換えたものを「代用特性」と呼びます。</li>
-          <li><strong>エ：不適切</strong> 品質特性は製品が持つ性質のことです。製品価格は対価であり、品質特性そのものではありません。</li>
-        </ul>
-      </div>
-    )
+    answer: 2,
+    explanation: `解答：ウ\n品質は、主に「ねらいの品質（設計品質）」と「できばえの品質（製造品質）」の2つに分けられます。\n\n選択肢アは不適切な記述です。製造品質は「できばえの品質」と呼ばれます。\n選択肢イは不適切な記述です。設計品質は「ねらいの品質」と呼ばれます。\n選択肢ウは適切な記述です。代用特性に関する正しい説明です。\n選択肢エは不適切な記述です。製品価格は、顧客の要求をそのまま表現した特性ではなく、製品に本来備わっている性質とはいえません。よって選択肢エは不適切です。`
   },
   {
     id: 4,
-    year: "平成25年 第13問",
     title: "TQMの3つの原則",
-    question: "TQM（総合的品質管理）の3つの原則のうち、｢②手段に関する原則｣に当てはまるものの組み合わせとして、最も適切なものはどれか。",
+    badge: "平成25年 第13問",
+    question: "TQMの3つの原則である①目的に関する原則、②手段に関する原則、③目的の達成と手段の実践を支える組織の運営に関する原則について、それぞれの原則に含まれる内容の組み合わせとして、最も適切なものはどれか。",
     options: [
-      "源流管理、再発防止、事実に基づく管理。",
-      "潜在トラブルの顕在化、QCD結果に基づく管理、教育・訓練の重視。",
-      "品質第一、重点志向、標準化。",
-      "マーケットイン、プロセス重視、未然防止。"
+      "ア　源流管理、再発防止、事実に基づく管理。",
+      "イ　潜在トラブルの顕在化、QCD結果に基づく管理、教育・訓練の重視。",
+      "ウ　品質第一、重点志向、標準化。",
+      "エ　マーケットイン、プロセス重視、未然防止。"
     ],
-    answerIndex: 0, // ア
-    explanation: (
-      <div className="space-y-4">
-        <p><strong>正解：ア</strong></p>
-        <p>TQMの原則は以下のように分類されます。</p>
-        <div className="border rounded p-2 text-sm bg-gray-50">
-          <p className="font-bold text-blue-600">① 目的に関する原則（顧客視点）</p>
-          <p className="pl-4">品質第一、マーケットイン、後工程はお客様</p>
-          
-          <p className="font-bold text-green-600 mt-2">② 手段に関する原則（手法・管理）</p>
-          <p className="pl-4">プロセス重視、事実に基づく管理、再発防止、未然防止、源流管理、標準化、重点志向 など</p>
-          
-          <p className="font-bold text-orange-600 mt-2">③ 組織運営に関する原則（人）</p>
-          <p className="pl-4">人間性尊重、教育・訓練の重視、全員参加、リーダーシップ</p>
-        </div>
-        <ul className="list-disc pl-5 space-y-2 mt-2">
-          <li><strong>ア：適切</strong> 全て「手段」に関するものです。</li>
-          <li><strong>イ：不適切</strong> 「教育・訓練」は組織運営（人）に関する原則です。</li>
-          <li><strong>ウ：不適切</strong> 「品質第一」は目的に関する原則です。</li>
-          <li><strong>エ：不適切</strong> 「マーケットイン」は目的に関する原則です。</li>
-        </ul>
-      </div>
-    )
+    answer: 0,
+    explanation: `解答：ア\nTQMの3つの原則とその構成要素に関する問題です。\n「目的に関する原則」「手段に関する原則」「組織の運営に関する原則」の内容を正しく理解しておく必要があります。\n\n選択肢ウについて、「品質第一」は顧客視点に立つことを重視する考え方で、「目的に関する原則」に含まれる内容です。よって選択肢ウは不適切です。なお、「重点志向」と｢標準化」の考え方は「手段に関する原則」に含まれる内容です。\n選択肢エについて、「マーケットイン」は、顧客視点に立つことを重視する考え方で「目的に関する原則」に含まれる内容です。よって選択肢エは不適切です。なお、「プロセス重視」と「未然防止」の考え方は「手段に関する原則」に含まれる内容です。`
   },
   {
     id: 5,
-    year: "令和2年 第20問",
     title: "設備総合効率",
+    badge: "令和2年 第20問",
     question: "設備総合効率に関する記述として、最も適切なものはどれか。",
     options: [
-      "作業方法を変更して段取時間を短縮すると、性能稼働率が向上する。",
-      "設備の立ち上げ時間を短縮すると、時間稼働率が低下する。",
-      "チョコ停の総時間を削減すると、性能稼働率が向上する。",
-      "不適合率を改善すると、性能稼働率が低下する。"
+      "ア　作業方法を変更して段取時間を短縮すると、性能稼働率が向上する。",
+      "イ　設備の立ち上げ時間を短縮すると、時間稼働率が低下する。",
+      "ウ　チョコ停の総時間を削減すると、性能稼働率が向上する。",
+      "エ　不適合率を改善すると、性能稼働率が低下する。"
     ],
-    answerIndex: 2, // ウ
-    explanation: (
-      <div className="space-y-4">
-        <p><strong>正解：ウ</strong></p>
-        <p className="text-sm bg-blue-50 p-2 rounded border border-blue-200">
-          <strong>計算式:</strong><br/>
-          設備総合効率 ＝ 時間稼働率 × 性能稼働率 × 良品率<br/>
-          ・時間稼働率 ＝ (負荷時間 － 停止時間) ÷ 負荷時間<br/>
-          ・性能稼働率 ＝ (基準サイクルタイム × 加工数量) ÷ 稼働時間<br/>
-          ・良品率 ＝ (加工数量 － 不良数量) ÷ 加工数量
-        </p>
-        <ul className="list-disc pl-5 space-y-2">
-          <li><strong>ア：不適切</strong> 段取時間の短縮は「停止時間」を減らすため、「時間稼働率」が向上します。</li>
-          <li><strong>イ：不適切</strong> 立ち上げ時間の短縮も「停止時間」を減らすため、「時間稼働率」が向上（低下ではない）します。</li>
-          <li><strong>ウ：適切</strong> 「チョコ停」は短時間の停止ですが、これは稼働時間に含まれる（または性能低下とみなされる）ことが多く、チョコ停や空転を減らすことは実質的なスピード稼働率や純稼働率（＝性能稼働率）の向上に寄与します。</li>
-          <li><strong>エ：不適切</strong> 不適合率（不良率）の改善は「良品率」を向上させます。</li>
-        </ul>
-      </div>
-    )
+    answer: 2,
+    explanation: `解答：ウ\n設備総合効率に関する問題です。\nまず、以下の式を確認しておきましょう。\n設備総合効率＝時間稼働率×性能稼働率×良品率\n時間稼働率＝（負荷時間－停止時間）/負荷時間×100（％）\n性能稼働率＝（基準サイクルタイム×加工数量）/稼働時間×100（％）\n良品率＝（加工数量－不良数量）/加工数量×100（％）\n\n選択肢アですが、段取時間を短縮すると停止時間が減るため、性能稼働率ではなく、時間稼働率が向上します。したがって、不適切な記述です。\n選択肢イですが、設備の立ち上げ時間を短縮すると、停止時間が減るため時間稼働率が向上します。したがって、不適切な記述です。\n選択肢ウですが、チョコ停とは、設備がトラブルにより一時的に停止する現象です。チョコ停の総時間を削減すると、性能稼働率が向上します。したがって、適切な記述です。\n選択肢エですが、不適合率を改善すると良品率が向上します。したがって、不適切な記述です。`
   },
   {
     id: 6,
-    year: "令和3年 第19問",
     title: "設備の故障（信頼性・保全性）",
-    question: (
-      <div className="space-y-4">
-        <p>初期導入された設備AとBを240時間利用したときの稼働および故障修復について、下図のような調査結果が得られた。</p>
-        
-        {/* 簡易ガントチャートの再現 */}
-        <div className="border p-2 bg-white text-xs">
-          <div className="flex border-b mb-1">
-            <div className="w-16 font-bold">設備A</div>
-            <div className="flex-1 flex text-center text-white relative h-6">
-              <div className="w-[16.6%] bg-blue-500 flex items-center justify-center">稼働(40)</div>
-              <div className="w-[12.5%] bg-red-400 flex items-center justify-center">修復(30)</div>
-              <div className="w-[20.8%] bg-blue-500 flex items-center justify-center">稼働(50)</div>
-              <div className="w-[4.2%] bg-red-400"></div>{/* 修復10 */}
-              <div className="w-[20.8%] bg-blue-500 flex items-center justify-center">稼働(50)</div>
-              <div className="w-[8.3%] bg-red-400"></div>{/* 修復20 */}
-              <div className="w-[16.6%] bg-blue-500 flex items-center justify-center">稼働(40)</div>
-            </div>
-          </div>
-          <div className="flex">
-            <div className="w-16 font-bold">設備B</div>
-            <div className="flex-1 flex text-center text-white relative h-6">
-              <div className="w-[8.3%] bg-blue-500"></div>{/* 稼働20 */}
-              <div className="w-[4.2%] bg-red-400"></div>{/* 修復10 */}
-              <div className="w-[20.8%] bg-blue-500 flex items-center justify-center">稼働(50)</div>
-              <div className="w-[4.2%] bg-red-400"></div>{/* 修復10 */}
-              <div className="w-[33.3%] bg-blue-500 flex items-center justify-center">稼働(80)</div>
-              <div className="w-[8.3%] bg-red-400"></div>{/* 修復20 */}
-              <div className="w-[20.8%] bg-blue-500 flex items-center justify-center">稼働(50)</div>
-            </div>
-          </div>
-          <div className="mt-1 text-gray-500 text-right">※青：稼働、赤：修復</div>
-        </div>
-
-        <p>この2台の設備に関する記述a～cの正誤の組み合わせとして、最も適切なものはどれか。</p>
-        <ul className="list-inside pl-4">
-          <li>a：MTBF（平均故障間隔）は設備Bのほうが長い。</li>
-          <li>b：MTTR（平均修復時間）は設備Bのほうが長い。</li>
-          <li>c：アベイラビリティ（可用率）は設備Bのほうが高い。</li>
-        </ul>
-      </div>
-    ),
+    badge: "令和3年 第19問",
+    question: "初期導入された設備AとBを240時間利用したときの稼働および故障修復について、下図のような調査結果が得られた。この2台の設備に関する記述a～cの正誤の組み合わせとして、最も適切なものを下記の解答群から選べ。",
     options: [
-      "a：正　　b：正　　c：誤",
-      "a：正　　b：誤　　c：正",
-      "a：正　　b：誤　　c：誤",
-      "a：誤　　b：正　　c：正",
-      "a：誤　　b：正　　c：誤"
+      "ア　ａ：正　　ｂ：正　　ｃ：誤",
+      "イ　ａ：正　　ｂ：誤　　ｃ：正",
+      "ウ　ａ：正　　ｂ：誤　　ｃ：誤",
+      "エ　ａ：誤　　ｂ：正　　ｃ：正",
+      "オ　ａ：誤　　ｂ：正　　ｃ：誤"
     ],
-    answerIndex: 1, // イ (正・誤・正)
-    explanation: (
-      <div className="space-y-4">
-        <p><strong>正解：イ</strong></p>
-        <p>各指標の計算結果は以下の通りです。</p>
-        <table className="min-w-full text-sm border collapse">
-          <thead>
-            <tr className="bg-gray-100">
-              <th className="border p-1">項目</th>
-              <th className="border p-1">設備A</th>
-              <th className="border p-1">設備B</th>
-              <th className="border p-1">判定</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr>
-              <td className="border p-1">総稼働時間</td>
-              <td className="border p-1">180h</td>
-              <td className="border p-1">200h</td>
-              <td className="border p-1">-</td>
-            </tr>
-            <tr>
-              <td className="border p-1">総修復時間</td>
-              <td className="border p-1">60h</td>
-              <td className="border p-1">40h</td>
-              <td className="border p-1">-</td>
-            </tr>
-            <tr>
-              <td className="border p-1">故障回数</td>
-              <td className="border p-1">3回</td>
-              <td className="border p-1">3回</td>
-              <td className="border p-1">-</td>
-            </tr>
-            <tr className="bg-blue-50">
-              <td className="border p-1 font-bold">MTBF (稼働/回数)</td>
-              <td className="border p-1">60h</td>
-              <td className="border p-1">66.7h</td>
-              <td className="border p-1 text-red-600 font-bold">a: 正 (Bが長い)</td>
-            </tr>
-            <tr className="bg-red-50">
-              <td className="border p-1 font-bold">MTTR (修復/回数)</td>
-              <td className="border p-1">20h</td>
-              <td className="border p-1">13.3h</td>
-              <td className="border p-1 text-red-600 font-bold">b: 誤 (Aが長い)</td>
-            </tr>
-            <tr className="bg-green-50">
-              <td className="border p-1 font-bold">可用率 (稼働/全体)</td>
-              <td className="border p-1">75.0%</td>
-              <td className="border p-1">83.3%</td>
-              <td className="border p-1 text-red-600 font-bold">c: 正 (Bが高い)</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-    )
+    answer: 1,
+    explanation: `解答：イ\n設備の故障に関する出題です。設備の稼働と故障の状況を図表から読み取ります。\nMTBFやMTTRについては、経営情報システムの科目でも学習します。ただ、運営管理でも出題されることがある論点です。科目を横断して出題されても対処できるように、問題演習を通じて身につけていきましょう。\n\nでは、選択肢を見ていきましょう。\nａ（MTBFは設備Ｂのほうが長い）は正しい記述です。MTBF（平均故障間隔）とは、故障が修復されてから次の故障までの動作時間の平均値です。上記の表の通り、設備Bの方が長いです。\nｂ（MTTRは設備Ｂのほうが長い）の記述は誤りです。MTTR（平均修復時間）とは、修復に費やした時間の平均値です。上記の表の通り、設備Aの方が長いです。\nｃ（アベイラビリティは設備Ｂのほうが高い）は正しい記述です。アベイラビリティ（可用率）とは、必要とされるときに設備が使用中または運転可能である確率です。上記の表の通り、設備Bの方が高いです。\n\nよって、ａ：正　 ｂ：誤　 ｃ：正　となり、選択肢イが正解です。`
   },
   {
     id: 7,
-    year: "平成27年 第18問",
     title: "保全活動1",
+    badge: "平成27年 第18問",
     question: "保全活動に関する記述として、最も適切なものはどれか。",
     options: [
-      "改良保全は、設備故障の発生から修復までの時間を短縮する活動である。",
-      "保全活動は、予防保全、改良保全、保全予防の3つに分けられる。",
-      "保全予防は、設備の計画・設計段階から、過去の保全実績等の情報を用いて不良や故障に関する事項を予測し、これらを排除するための対策を織り込む活動である。",
-      "予防保全は、定期保全と集中保全の2つに分けられる。"
+      "ア　改良保全は、設備故障の発生から修復までの時間を短縮する活動である。",
+      "イ　保全活動は、予防保全、改良保全、保全予防の3つに分けられる。",
+      "ウ　保全予防は、設備の計画・設計段階から、過去の保全実績等の情報を用いて不良や故障に関する事項を予測し、これらを排除するための対策を織り込む活動である。",
+      "エ　予防保全は、定期保全と集中保全の2つに分けられる。"
     ],
-    answerIndex: 2, // ウ
-    explanation: (
-      <div className="space-y-4">
-        <p><strong>正解：ウ</strong></p>
-        <div className="bg-gray-50 p-3 rounded">
-          <p className="font-bold border-b mb-2">保全活動の体系</p>
-          <ul className="pl-4 border-l-2 border-blue-400 space-y-1">
-            <li>
-              <strong>維持活動</strong>
-              <ul className="pl-4 list-disc text-gray-700">
-                <li>予防保全 (定期保全、予知保全)</li>
-                <li>事後保全</li>
-              </ul>
-            </li>
-            <li className="mt-2">
-              <strong>改善活動</strong>
-              <ul className="pl-4 list-disc text-gray-700">
-                <li>改良保全 (故障しにくいように設備を改良)</li>
-                <li>保全予防 (設計段階から保全不要を目指す)</li>
-              </ul>
-            </li>
-          </ul>
-        </div>
-        <ul className="list-disc pl-5 space-y-2 mt-2">
-          <li><strong>ア：不適切</strong> 改良保全は設備の体質改善（寿命延長、信頼性向上）を図るものです。記述は保全性の向上などに近いです。</li>
-          <li><strong>イ：不適切</strong> 保全活動は「維持活動（予防・事後）」と「改善活動（改良・保全予防）」に大別されます。</li>
-          <li><strong>ウ：適切</strong> 保全予防（MP: Maintenance Prevention）の定義です。</li>
-          <li><strong>エ：不適切</strong> 予防保全は「定期保全」と「予知保全」に分けられます。「集中保全」という分類はありません。</li>
-        </ul>
-      </div>
-    )
+    answer: 2,
+    explanation: `解答：ウ\n保全活動の種類は、体系立てて整理できます。\n選択肢ウの記述にある通り、保全予防は設備の計画・設計段階から不良や故障を予測し、これらを排除するための対策を織り込む活動です。その他の選択肢は分類や定義に誤りがあります。`
   },
   {
     id: 8,
-    year: "令和4年 第17問",
     title: "保全活動2",
+    badge: "令和4年 第17問",
     question: "生産保全の観点から見た保全活動に関する記述として、最も適切なものはどれか。",
     options: [
-      "あらかじめ代替機を用意し、故障してから修理した方がコストがかからない場合は、予防保全を選択する。",
-      "過去に発生した故障が再発しないように改善を加える活動は、事後保全である。",
-      "設備の劣化傾向について設備診断技術などを用いて管理することによって、保全の時期や修理方法などを決める予防保全の方法を状態監視保全という。",
-      "掃除、給油、増し締めなどの活動は、設備の劣化を防ぐために実施される改良保全である。"
+      "ア　あらかじめ代替機を用意し、故障してから修理した方がコストがかからない場合は、予防保全を選択する。",
+      "イ　過去に発生した故障が再発しないように改善を加える活動は、事後保全である。",
+      "ウ　設備の劣化傾向について設備診断技術などを用いて管理することによって、保全の時期や修理方法などを決める予防保全の方法を状態監視保全という。",
+      "エ　掃除、給油、増し締めなどの活動は、設備の劣化を防ぐために実施される改良保全である。"
     ],
-    answerIndex: 2, // ウ
-    explanation: (
-      <div className="space-y-4">
-        <p><strong>正解：ウ</strong></p>
-        <ul className="list-disc pl-5 space-y-2">
-          <li><strong>ア：不適切</strong> 故障してから修理する方が経済的な場合に選択するのは「事後保全」です。</li>
-          <li><strong>イ：不適切</strong> 再発しないように設備自体に改善を加えるのは「改良保全」です。事後保全は単に修理することです。</li>
-          <li><strong>ウ：適切</strong> 状態監視保全（予知保全）の説明です。CBM (Condition Based Maintenance) とも呼ばれます。</li>
-          <li><strong>エ：不適切</strong> 掃除・給油・増し締め（日常保全）は、設備の維持を目的とした「予防保全」の一部です。「改良保全」は設備のスペック自体を変えるような活動です。</li>
-        </ul>
-      </div>
-    )
+    answer: 2,
+    explanation: `解答：ウ\n保全活動に関する出題です。保全活動の種類と特徴について知識を問う問題です。\n保全活動は大きく分けて、設備を「維持する活動」と設備を「改善する活動」があります。設備を維持する活動には予防保全と事後保全があり、設備を改善する活動には改良保全と保全予防があります。本問では、それぞれの保全活動の目的を理解していることがポイントです。\n\n選択肢アは不適切な記述です。予防保全は、故障を未然に防ぐための活動です。故障してから修理した方がコストがかからない場合は、事後保全を選択します。\n選択肢イは不適切な記述です。事後保全は、故障が発見された後の活動です。過去に発生した故障が再発しないように改善を加える活動は、改良保全です。\n選択肢ウは適切な記述です。状態監視保全は、設備の劣化傾向を設備診断技術などによって管理し、故障に至る前の最適な時期に最善の対策を行う方法です。\n選択肢エは不適切な記述です。改良保全は、設備そのものが故障しにくくなるように改良を施すことです。設備の劣化を防ぐために実施される掃除、給油、増し締めなどの活動は予防保全です。`
   },
   {
     id: 9,
-    year: "平成25年 第19問",
     title: "自主保全のステップ",
-    question: "TPM（Total Productive Maintenance）における自主保全の7つのステップを示す以下の図の空欄Ａ〜Ｃに入る語句として、最も適切なものの組み合わせを選べ。\n\n1. ( A )\n2. 発生源･困難個所対策\n3. ( B )\n4. 総点検\n5. 自主点検\n6. ( C )\n7. 自主管理の徹底",
+    badge: "平成25年 第19問",
+    question: "TPM（Total Productive Maintenance）における自主保全の7つのステップを示す以下の図の空欄Ａ〜Ｃに入る語句として、最も適切なものの組み合わせを下記の解答群から選べ。",
     options: [
-      "Ａ：故障原因の究明　Ｂ：故障の再発防止策の策定　Ｃ：標準化",
-      "Ａ：故障原因の究明　Ｂ：自主保全仮基準の作成　Ｃ：保全組織の決定",
-      "Ａ：初期清掃(清掃・点検)　Ｂ：故障の再発防止策の策定　Ｃ：保全組織の決定",
-      "Ａ：初期清掃(清掃・点検)　Ｂ：自主保全仮基準の作成　Ｃ：標準化"
+      "ア　Ａ：故障原因の究明 Ｂ：故障の再発防止策の策定 Ｃ：標準化",
+      "イ　Ａ：故障原因の究明 Ｂ：自主保全仮基準の作成 Ｃ：保全組織の決定",
+      "ウ　Ａ：初期清掃(清掃・点検) Ｂ：故障の再発防止策の策定 Ｃ：保全組織の決定",
+      "エ　Ａ：初期清掃(清掃・点検) Ｂ：自主保全仮基準の作成 Ｃ：標準化"
     ],
-    answerIndex: 3, // エ
-    explanation: (
-      <div className="space-y-4">
-        <p><strong>正解：エ</strong></p>
-        <p>TPM自主保全の7ステップは以下の通りです。基本として必ず覚えましょう。</p>
-        <ol className="list-decimal pl-5 bg-white border p-3 rounded shadow-sm">
-          <li className="font-bold text-red-600">初期清掃 (A)</li>
-          <li>発生源・困難個所対策</li>
-          <li className="font-bold text-red-600">自主保全仮基準の作成 (B)</li>
-          <li>総点検</li>
-          <li>自主点検</li>
-          <li className="font-bold text-red-600">標準化 (C)</li>
-          <li>自主管理の徹底</li>
-        </ol>
-        <p>「清掃は点検なり」という思想から、ステップ1は初期清掃から始まります。</p>
-      </div>
-    )
+    answer: 3,
+    explanation: `解答：エ\nTPM（Total Productive Maintenance）における自主保全の実施ステップの順番が問われています。\n・段階1：劣化を防ぐ活動\n「初期清掃（清掃・点検）」、「発生源・困難箇所対策」、「自主保全の仮基準の作成」\n・段階2：劣化を測る活動\n「総点検」、「自主点検」\n・段階3：標準化と自主管理の活動\n「標準化」、「自主管理の徹底」\n\nＡについて、段階1の最初の活動で「初期清掃(清掃・点検)」となります。\nＢについて、段階1の最後の活動で行動基準となる「自主保全仮基準の作成」となります。\nＣについて、段階3の仕上げの活動の一つで「標準化」となります。\n正解はエであることが分かります。`
   },
   {
     id: 10,
-    year: "平成24年 第5問",
     title: "生産情報システム",
+    badge: "平成24年 第5問",
     question: "生産活動におけるコンピュータ支援技術に関する記述として、最も適切なものはどれか。",
     options: [
-      "コンピュータの内部に表現されたモデルに基づいて、生産に必要な各種情報を作成すること、およびそれに基づいて進める生産の形式は、CADと呼ばれる。",
-      "生産活動に関連する設備、システムの運用、管理などについて、コンピュータの支援のもとで教育または学習を行う方法は、CAIと呼ばれる。",
-      "製品の形状その他の属性データからなるモデルをコンピュータ内部に作成し、解析・処理することによって進める設計は、CAEと呼ばれる。",
-      "製品を製造するために必要な情報をコンピュータを用いて統合的に処理し、製品、品質、製造工程などを解析評価することは、CAMと呼ばれる"
+      "ア　コンピュータの内部に表現されたモデルに基づいて、生産に必要な各種情報を作成すること、およびそれに基づいて進める生産の形式は、CADと呼ばれる。",
+      "イ　生産活動に関連する設備、システムの運用、管理などについて、コンピュータの支援のもとで教育または学習を行う方法は、CAIと呼ばれる。",
+      "ウ　製品の形状その他の属性データからなるモデルをコンピュータ内部に作成し、解析・処理することによって進める設計は、CAEと呼ばれる。",
+      "エ　製品を製造するために必要な情報をコンピュータを用いて統合的に処理し、製品、品質、製造工程などを解析評価することは、CAMと呼ばれる"
     ],
-    answerIndex: 1, // イ
-    explanation: (
-      <div className="space-y-4">
-        <p><strong>正解：イ</strong></p>
-        <p>各用語の定義は以下の通りです。</p>
-        <ul className="list-disc pl-5 space-y-2">
-          <li><strong>ア：不適切</strong> 生産に必要な情報作成や生産形式は「CAM (Computer Aided Manufacturing)」の説明です。CADは設計です。</li>
-          <li><strong>イ：適切</strong> CAI (Computer Aided Instruction) は、コンピュータ支援教育のことです。</li>
-          <li><strong>ウ：不適切</strong> コンピュータ上で設計を行うのは「CAD (Computer Aided Design)」です。CAEは解析・シミュレーションです。</li>
-          <li><strong>エ：不適切</strong> 解析評価を行うのは「CAE (Computer Aided Engineering)」です。</li>
-        </ul>
-      </div>
-    )
+    answer: 1,
+    explanation: `解答：イ\n生産情報システムに関する出題です。\n\n選択肢アについて、CADは、製品の設計をコンピュータを利用して行うシステムです。選択肢アの記述は、CAMのことを説明した内容になっています。よって不適切です。\n選択肢イについて、CAIは、Computer-Aided Instructionの略で、コンピュータを活用して教育プログラムを提供するシステムです。生産活動やシステムの運用、管理の教育にも用いられます。選択肢イは適切です。\n選択肢ウについて、CAEは、製品のシミュレーションを行うシステムです。選択肢ウは、CAD（コンピュータ支援設計）の説明です。よって不適切です。\n選択肢エについて、CAMは、モデルに基づいて生産に必要な情報を生成するシステムです。選択肢エは、CAEのことを説明した記述です。よって不適切です。`
   }
 ];
 
-// -----------------------------------------------------------------------------
-// メインコンポーネント
-// -----------------------------------------------------------------------------
+export default function App() {
+  const [userId, setUserId] = useState("");
+  const [screen, setScreen] = useState("login");
+  const [isLoading, setIsLoading] = useState(false);
 
-const App = () => {
-  const [currentMode, setCurrentMode] = useState('menu'); // menu, quiz, history
-  const [questionQueue, setQuestionQueue] = useState([]);
-  const [currentIndex, setCurrentIndex] = useState(0);
-  const [userHistory, setUserHistory] = useState({}); // { [id]: { isCorrect: boolean, lastAnswered: timestamp } }
-  const [reviewList, setReviewList] = useState([]); // [id, id, ...]
+  const [progress, setProgress] = useState({
+    progressIndex: 0,
+    progressMode: "all",
+    history: {},
+    reviews: {}
+  });
+
+  const [mode, setMode] = useState("all");
+  const [quizList, setQuizList] = useState([]);
+  const [quizIndex, setQuizIndex] = useState(0);
   
-  // クイズ状態
-  const [selectedOption, setSelectedOption] = useState(null);
   const [isAnswered, setIsAnswered] = useState(false);
+  const [selectedOption, setSelectedOption] = useState(null);
 
-  // ---------------------------------------------------------------------------
-  // データの永続化
-  // ---------------------------------------------------------------------------
+  const [showResumeModal, setShowResumeModal] = useState(false);
+  const [pendingProgress, setPendingProgress] = useState(null);
+
+  const screenRef = useRef(screen);
   useEffect(() => {
+    screenRef.current = screen;
+    console.log("[Status] Screen changed to:", screen);
+  }, [screen]);
+
+  const isFirstLoad = useRef(true);
+  useEffect(() => {
+    isFirstLoad.current = true;
+  }, [userId]);
+
+  const handleLogin = async (e) => {
+    e.preventDefault();
+    const pwd = e.target.password.value.trim();
+    if (!pwd) return;
+    setIsLoading(true);
     try {
-      const savedHistory = localStorage.getItem('quizHistory');
-      const savedReview = localStorage.getItem('quizReview');
-      if (savedHistory) setUserHistory(JSON.parse(savedHistory));
-      if (savedReview) setReviewList(JSON.parse(savedReview));
-      console.log("Loaded data from storage");
+      await signInAnonymously(auth);
+      setUserId(pwd);
+    } catch (err) {
+      console.error(err);
+      alert("ログインエラーが発生しました。");
+      setIsLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!userId) return;
+    const docRef = doc(db, APP_ID, userId);
+    const unsubscribe = onSnapshot(docRef, (snapshot) => {
+      let parsedProgress = { progressIndex: 0, progressMode: "all", history: {}, reviews: {} };
+      
+      if (snapshot.exists()) {
+        const data = snapshot.data();
+        parsedProgress = {
+          progressIndex: Number(data.progressIndex || 0),
+          progressMode: data.progressMode || "all",
+          history: data.history || {},
+          reviews: data.reviews || {}
+        };
+      } else {
+        setDoc(docRef, parsedProgress).catch(console.error);
+      }
+
+      if (isFirstLoad.current && screenRef.current === "login") {
+        isFirstLoad.current = false;
+        setScreen("dashboard");
+        if (parsedProgress.progressIndex > 0) {
+          setPendingProgress(parsedProgress);
+          setShowResumeModal(true);
+        }
+        setIsLoading(false);
+      }
+      setProgress(parsedProgress);
+    }, (err) => {
+      console.error(err);
+      setIsLoading(false);
+    });
+
+    return () => unsubscribe();
+  }, [userId]);
+
+  const saveProgressToDB = async (pIndex, pMode, pHist, pRev) => {
+    if (!userId) return;
+    console.log(`[DB] Saving Progress: Index=${pIndex}, Mode=${pMode}`);
+    try {
+      const docRef = doc(db, APP_ID, userId);
+      await setDoc(docRef, {
+        progressIndex: pIndex,
+        progressMode: pMode,
+        history: pHist,
+        reviews: pRev,
+        lastUpdated: new Date().toISOString()
+      }, { merge: true });
+      
+      setProgress(prev => ({
+        ...prev,
+        progressIndex: pIndex,
+        progressMode: pMode,
+        history: pHist,
+        reviews: pRev
+      }));
     } catch (e) {
-      console.error("Failed to load local storage", e);
-      setUserHistory({});
-      setReviewList([]);
+      console.error("Failed to save progress", e);
     }
-  }, []);
+  };
 
-  useEffect(() => {
-    localStorage.setItem('quizHistory', JSON.stringify(userHistory));
-  }, [userHistory]);
-
-  useEffect(() => {
-    localStorage.setItem('quizReview', JSON.stringify(reviewList));
-  }, [reviewList]);
-
-  // ---------------------------------------------------------------------------
-  // ロジック
-  // ---------------------------------------------------------------------------
-
-  const startQuiz = (mode) => {
-    let queue = [];
-    if (mode === 'all') {
-      queue = PROBLEMS.map(p => p.id);
-    } else if (mode === 'wrong') {
-      queue = PROBLEMS.filter(p => {
-        const h = userHistory[p.id];
-        return h && !h.isCorrect;
-      }).map(p => p.id);
-    } else if (mode === 'review') {
-      queue = reviewList;
+  const buildQuestionList = (selectedMode) => {
+    if (selectedMode === "wrong") {
+      return QUESTIONS.filter(q => progress.history?.[q.id] === false);
+    } else if (selectedMode === "review") {
+      return QUESTIONS.filter(q => progress.reviews?.[q.id] === true);
     }
+    return QUESTIONS;
+  };
 
-    if (queue.length === 0) {
+  const startQuiz = (selectedMode) => {
+    const list = buildQuestionList(selectedMode);
+    if (list.length === 0) {
       alert("該当する問題がありません。");
       return;
     }
-
-    // シャッフルしたい場合はここで queue をランダムソート
-    setQuestionQueue(queue);
-    setCurrentIndex(0);
-    resetQuestionState();
-    setCurrentMode('quiz');
-    console.log(`Started quiz mode: ${mode}, Questions: ${queue.length}`);
+    setMode(selectedMode);
+    setQuizList(list);
+    setQuizIndex(0);
+    setScreen("quiz");
+    saveProgressToDB(0, selectedMode, progress.history, progress.reviews);
   };
 
-  const resetQuestionState = () => {
-    setSelectedOption(null);
-    setIsAnswered(false);
-  };
-
-  const handleAnswer = (optionIndex) => {
+  const handleAnswer = (optIndex) => {
     if (isAnswered) return;
-    
-    setSelectedOption(optionIndex);
     setIsAnswered(true);
-
-    const currentProblem = PROBLEMS.find(p => p.id === questionQueue[currentIndex]);
-    const isCorrect = optionIndex === currentProblem.answerIndex;
-
-    // 履歴更新
-    setUserHistory(prev => ({
-      ...prev,
-      [currentProblem.id]: {
-        isCorrect,
-        lastAnswered: Date.now()
-      }
-    }));
+    setSelectedOption(optIndex);
+    
+    const currentQ = quizList[quizIndex];
+    if (!currentQ) return;
+    const isCorrect = optIndex === currentQ.answer;
+    
+    const newHistory = { ...progress.history, [currentQ.id]: isCorrect };
+    saveProgressToDB(quizIndex + 1, mode, newHistory, progress.reviews);
   };
 
-  const nextQuestion = () => {
-    if (currentIndex < questionQueue.length - 1) {
-      setCurrentIndex(prev => prev + 1);
-      resetQuestionState();
+  const handleNext = () => {
+    if (quizIndex + 1 < quizList.length) {
+      setQuizIndex(prev => prev + 1);
+      setIsAnswered(false);
+      setSelectedOption(null);
     } else {
-      setCurrentMode('menu'); // 終了したらメニューへ
+      saveProgressToDB(0, "all", progress.history, progress.reviews);
+      setScreen("dashboard");
+      setIsAnswered(false);
+      setSelectedOption(null);
     }
   };
 
-  const toggleReview = (id) => {
-    setReviewList(prev => {
-      if (prev.includes(id)) return prev.filter(item => item !== id);
-      return [...prev, id];
-    });
+  const toggleReview = () => {
+    const currentQ = quizList[quizIndex];
+    if (!currentQ) return;
+    const newVal = !progress.reviews?.[currentQ.id];
+    const newReviews = { ...progress.reviews, [currentQ.id]: newVal };
+    saveProgressToDB(progress.progressIndex, mode, progress.history, newReviews);
   };
 
-  // ---------------------------------------------------------------------------
-  // UI コンポーネント
-  // ---------------------------------------------------------------------------
+  // --- Screens ---
+  if (screen === "login") {
+    return (
+      <div className="min-h-screen bg-slate-950 flex flex-col items-center justify-center p-4">
+        <div className="w-full max-w-md bg-slate-900 border border-slate-800 rounded-3xl p-8 shadow-2xl relative overflow-hidden">
+          <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-indigo-500 to-sky-500"></div>
+          <div className="flex justify-center mb-6">
+            <div className="w-16 h-16 bg-indigo-500/10 rounded-2xl flex items-center justify-center border border-indigo-500/20">
+              <BookOpen className="text-indigo-400" size={32} />
+            </div>
+          </div>
+          <h1 className="text-2xl font-bold text-white text-center mb-2">過去問セレクト演習</h1>
+          <p className="text-slate-400 text-center mb-8 text-sm">3-6 運営管理（品質管理・保全）</p>
+          
+          <form onSubmit={handleLogin} className="space-y-6">
+            <div>
+              <label className="block text-sm font-medium text-slate-300 mb-2 flex items-center gap-2">
+                <User size={16}/> 合言葉（ユーザーID）
+              </label>
+              <input
+                type="text"
+                name="password"
+                required
+                placeholder="任意の合言葉を入力..."
+                className="w-full bg-slate-950 border border-slate-700 rounded-xl px-4 py-3 text-white focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition-colors"
+              />
+              <p className="text-xs text-slate-500 mt-2">※他の端末でも同じ合言葉を入力すると進捗が同期されます。</p>
+            </div>
+            <button
+              type="submit"
+              disabled={isLoading}
+              className="w-full py-3.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl font-bold flex items-center justify-center gap-2 transition-all shadow-lg shadow-indigo-900/20"
+            >
+              {isLoading ? <RefreshCw className="animate-spin" size={20}/> : '学習をスタート'}
+            </button>
+          </form>
+        </div>
+      </div>
+    );
+  }
 
-  const CurrentProblem = useMemo(() => {
-    return PROBLEMS.find(p => p.id === questionQueue[currentIndex]);
-  }, [questionQueue, currentIndex]);
-
-  const StatsChart = () => {
-    const total = PROBLEMS.length;
-    const answered = Object.keys(userHistory).length;
-    const correct = Object.values(userHistory).filter(h => h.isCorrect).length;
+  if (screen === "dashboard") {
+    const answeredCount = Object.keys(progress.history || {}).length;
+    const correctCount = Object.values(progress.history || {}).filter(v => v === true).length;
     
-    const data = [
-      { name: '正解', value: correct, color: '#4ade80' }, // green-400
-      { name: '不正解', value: answered - correct, color: '#f87171' }, // red-400
-      { name: '未回答', value: total - answered, color: '#e5e7eb' }, // gray-200
+    const chartData = [
+      { name: '総合進捗率', value: (answeredCount / QUESTIONS.length) * 100 },
+      { name: '正答率', value: answeredCount > 0 ? (correctCount / answeredCount) * 100 : 0 },
+      { name: '前半(1-5)', value: (Object.keys(progress.history || {}).filter(k => parseInt(k) <= 5).length / 5) * 100 },
+      { name: '後半(6-10)', value: (Object.keys(progress.history || {}).filter(k => parseInt(k) > 5).length / 5) * 100 },
+      { name: '定着度', value: answeredCount > 0 ? (correctCount / QUESTIONS.length) * 100 : 0 }
     ];
 
     return (
-      <div className="h-48 w-full flex flex-col items-center justify-center">
-        <ResponsiveContainer width="100%" height="100%">
-          <PieChart>
-            <Pie
-              data={data}
-              cx="50%"
-              cy="50%"
-              innerRadius={40}
-              outerRadius={60}
-              paddingAngle={5}
-              dataKey="value"
-            >
-              {data.map((entry, index) => (
-                <Cell key={`cell-${index}`} fill={entry.color} />
-              ))}
-            </Pie>
-            <Tooltip />
-            <Legend verticalAlign="bottom" height={36}/>
-          </PieChart>
-        </ResponsiveContainer>
-        <div className="text-sm text-gray-500 mt-2">
-          進捗: {Math.round((answered / total) * 100)}% ({answered}/{total})
-        </div>
-      </div>
-    );
-  };
+      <div className="min-h-screen bg-slate-950 p-4 md:p-8 font-sans">
+        <div className="max-w-5xl mx-auto">
+          <header className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-10">
+            <div>
+              <h1 className="text-3xl font-bold text-white tracking-tight">ダッシュボード</h1>
+              <p className="text-slate-400 mt-1 flex items-center gap-2">
+                <User size={14}/> ID: <span className="text-indigo-300 font-mono">{userId}</span>
+              </p>
+            </div>
+          </header>
 
-  // ---------------------------------------------------------------------------
-  // 画面レンダリング
-  // ---------------------------------------------------------------------------
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
+            <div className="lg:col-span-2 bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-xl">
+              <h2 className="text-lg font-bold text-white mb-6 flex items-center gap-2">
+                <BarChart2 className="text-indigo-400" size={20}/> 学習ステータス
+              </h2>
+              <div className="h-64 w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <RadarChart cx="50%" cy="50%" outerRadius="70%" data={chartData}>
+                    <PolarGrid stroke="#334155" />
+                    <PolarAngleAxis dataKey="name" tick={{ fill: '#94a3b8', fontSize: 12 }} />
+                    <PolarRadiusAxis angle={30} domain={[0, 100]} tick={{ fill: '#475569' }} />
+                    <Radar name="スコア" dataKey="value" stroke="#818cf8" fill="#6366f1" fillOpacity={0.4} />
+                  </RadarChart>
+                </ResponsiveContainer>
+              </div>
+            </div>
 
-  if (currentMode === 'menu') {
-    return (
-      <div className="min-h-screen bg-gray-50 p-4 font-sans text-gray-800">
-        <div className="max-w-md mx-auto bg-white rounded-xl shadow-md overflow-hidden p-6">
-          <div className="flex items-center space-x-2 mb-6 border-b pb-4">
-            <BookOpen className="w-8 h-8 text-blue-600" />
-            <h1 className="text-2xl font-bold text-gray-800">生産管理 過去問演習</h1>
-          </div>
-
-          <StatsChart />
-
-          <div className="space-y-3 mt-6">
-            <button 
-              onClick={() => startQuiz('all')}
-              className="w-full flex items-center justify-between p-4 bg-blue-600 text-white rounded-lg shadow hover:bg-blue-700 transition"
-            >
-              <span className="flex items-center font-bold"><Play className="w-5 h-5 mr-2" /> すべての問題に挑戦</span>
-              <span className="bg-blue-500 px-2 py-1 rounded text-xs">{PROBLEMS.length}問</span>
-            </button>
-
-            <button 
-              onClick={() => startQuiz('wrong')}
-              className="w-full flex items-center justify-between p-4 bg-red-100 text-red-700 rounded-lg shadow hover:bg-red-200 transition"
-            >
-              <span className="flex items-center font-bold"><AlertTriangle className="w-5 h-5 mr-2" /> 前回不正解のみ</span>
-              <span className="bg-red-200 px-2 py-1 rounded text-xs">
-                {PROBLEMS.filter(p => {
-                   const h = userHistory[p.id];
-                   return h && !h.isCorrect;
-                }).length}問
-              </span>
-            </button>
-
-            <button 
-              onClick={() => startQuiz('review')}
-              className="w-full flex items-center justify-between p-4 bg-yellow-100 text-yellow-800 rounded-lg shadow hover:bg-yellow-200 transition"
-            >
-              <span className="flex items-center font-bold"><CheckCircle className="w-5 h-5 mr-2" /> 要復習リスト</span>
-              <span className="bg-yellow-200 px-2 py-1 rounded text-xs">{reviewList.length}問</span>
-            </button>
-
-            <button 
-              onClick={() => setCurrentMode('history')}
-              className="w-full flex items-center justify-between p-4 bg-gray-100 text-gray-700 rounded-lg shadow hover:bg-gray-200 transition"
-            >
-              <span className="flex items-center font-bold"><List className="w-5 h-5 mr-2" /> 履歴・一覧</span>
-            </button>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  if (currentMode === 'history') {
-    return (
-      <div className="min-h-screen bg-gray-50 p-4 font-sans text-gray-800">
-        <div className="max-w-2xl mx-auto bg-white rounded-xl shadow-md p-6">
-          <div className="flex items-center justify-between mb-6">
-            <h2 className="text-xl font-bold flex items-center"><List className="mr-2" /> 問題一覧</h2>
-            <button onClick={() => setCurrentMode('menu')} className="bg-gray-200 p-2 rounded-full hover:bg-gray-300">
-              <Home className="w-5 h-5" />
-            </button>
-          </div>
-
-          <div className="space-y-2">
-            {PROBLEMS.map(p => {
-              const hist = userHistory[p.id];
-              const isReviewed = reviewList.includes(p.id);
-              return (
-                <div key={p.id} className="border rounded p-3 flex items-center justify-between bg-white hover:bg-gray-50">
-                  <div className="flex-1">
-                    <div className="text-xs text-gray-500 mb-1">{p.year}</div>
-                    <div className="text-sm font-medium line-clamp-1">{p.title}</div>
-                  </div>
-                  <div className="flex items-center space-x-3">
-                    {hist ? (
-                      hist.isCorrect ? 
-                        <span className="text-green-500 flex items-center text-xs font-bold"><Check className="w-4 h-4 mr-1"/>正解</span> : 
-                        <span className="text-red-500 flex items-center text-xs font-bold"><X className="w-4 h-4 mr-1"/>不正解</span>
-                    ) : (
-                      <span className="text-gray-400 text-xs">-</span>
-                    )}
-                    <button 
-                      onClick={() => toggleReview(p.id)}
-                      className={`p-2 rounded-full ${isReviewed ? 'text-yellow-500 bg-yellow-50' : 'text-gray-300'}`}
-                    >
-                      <CheckCircle className="w-5 h-5" />
-                    </button>
-                  </div>
+            <div className="flex flex-col gap-4">
+              <button onClick={() => startQuiz("all")} className="group relative w-full flex items-center justify-between p-5 bg-gradient-to-br from-indigo-600 to-indigo-800 hover:from-indigo-500 hover:to-indigo-700 text-white rounded-2xl shadow-lg border border-indigo-500/50 transition-all overflow-hidden">
+                <div className="relative z-10 flex flex-col items-start">
+                  <span className="font-bold text-lg">すべての問題</span>
+                  <span className="text-indigo-200 text-sm">全 {QUESTIONS.length} 問</span>
                 </div>
-              );
-            })}
-          </div>
-          
-          <div className="mt-6 text-center">
-             <button 
-               onClick={() => {
-                 if(window.confirm("履歴を全て削除しますか？")) {
-                   setUserHistory({});
-                   setReviewList([]);
-                 }
-               }}
-               className="text-red-500 text-sm flex items-center justify-center mx-auto hover:underline"
-             >
-               <Trash2 className="w-4 h-4 mr-1" /> 履歴をリセット
-             </button>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  // Quiz Mode
-  if (!CurrentProblem) return <div>Loading...</div>;
-
-  return (
-    <div className="min-h-screen bg-gray-50 p-4 font-sans text-gray-800">
-      <div className="max-w-2xl mx-auto space-y-4">
-        {/* Header */}
-        <div className="flex items-center justify-between bg-white p-4 rounded-lg shadow-sm">
-          <div>
-            <span className="text-xs font-bold text-gray-400 block mb-1">
-              問題 {currentIndex + 1} / {questionQueue.length}
-            </span>
-            <span className="bg-blue-100 text-blue-800 text-xs px-2 py-1 rounded font-bold">
-              {CurrentProblem.year}
-            </span>
-          </div>
-          <button 
-            onClick={() => setCurrentMode('menu')} 
-            className="text-gray-400 hover:text-gray-600"
-          >
-            <XCircle className="w-6 h-6" />
-          </button>
-        </div>
-
-        {/* Question Card */}
-        <div className="bg-white p-6 rounded-lg shadow-md">
-          <h2 className="text-lg font-bold mb-4 border-b pb-2">{CurrentProblem.title}</h2>
-          <div className="text-gray-800 mb-6 leading-relaxed whitespace-pre-wrap">
-            {CurrentProblem.question}
-          </div>
-
-          <div className="space-y-3">
-            {CurrentProblem.options.map((option, idx) => {
-              let btnClass = "w-full text-left p-4 rounded-lg border transition duration-200 ";
-              
-              if (isAnswered) {
-                if (idx === CurrentProblem.answerIndex) {
-                  btnClass += "bg-green-100 border-green-500 text-green-900 font-bold";
-                } else if (idx === selectedOption) {
-                  btnClass += "bg-red-100 border-red-500 text-red-900";
-                } else {
-                  btnClass += "bg-gray-50 border-gray-200 text-gray-400";
-                }
-              } else {
-                btnClass += "bg-white border-gray-200 hover:bg-blue-50 hover:border-blue-300";
-              }
-
-              return (
-                <button 
-                  key={idx} 
-                  onClick={() => handleAnswer(idx)}
-                  disabled={isAnswered}
-                  className={btnClass}
-                >
-                  <div className="flex items-start">
-                    <div className="bg-white border rounded-full w-6 h-6 flex items-center justify-center mr-3 text-xs font-bold shrink-0">
-                      {['ア','イ','ウ','エ','オ'][idx]}
-                    </div>
-                    <span>{option}</span>
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Feedback / Next */}
-        {isAnswered && (
-          <div className="bg-white p-6 rounded-lg shadow-md animate-fade-in-up">
-            <div className={`flex items-center mb-4 ${selectedOption === CurrentProblem.answerIndex ? 'text-green-600' : 'text-red-600'}`}>
-              {selectedOption === CurrentProblem.answerIndex ? 
-                <CheckCircle className="w-8 h-8 mr-2" /> : 
-                <XCircle className="w-8 h-8 mr-2" />
-              }
-              <span className="text-xl font-bold">
-                {selectedOption === CurrentProblem.answerIndex ? '正解！' : '不正解...'}
-              </span>
-            </div>
-            
-            <div className="text-gray-700 bg-gray-50 p-4 rounded border mb-4">
-              <h3 className="font-bold mb-2 text-sm text-gray-500">解説</h3>
-              {CurrentProblem.explanation}
-            </div>
-
-            <div className="flex items-center justify-between mt-4 pt-4 border-t">
-              <label className="flex items-center cursor-pointer select-none text-gray-600 hover:text-gray-800">
-                <input 
-                  type="checkbox" 
-                  checked={reviewList.includes(CurrentProblem.id)}
-                  onChange={() => toggleReview(CurrentProblem.id)}
-                  className="w-5 h-5 mr-2 rounded text-blue-600 focus:ring-blue-500"
-                />
-                <span className="font-medium">あとで復習する</span>
-              </label>
-
-              <button 
-                onClick={nextQuestion}
-                className="bg-blue-600 hover:bg-blue-700 text-white px-6 py-3 rounded-lg font-bold shadow-lg flex items-center transition"
-              >
-                {currentIndex < questionQueue.length - 1 ? '次の問題へ' : '結果を見る'}
-                <ChevronRight className="ml-1 w-5 h-5" />
+                <ChevronRight className="relative z-10 group-hover:translate-x-1 transition-transform" />
+                <div className="absolute -right-4 -bottom-4 w-24 h-24 bg-white/10 rounded-full blur-2xl"></div>
               </button>
+
+              <button onClick={() => startQuiz("wrong")} className="group relative w-full flex items-center justify-between p-5 bg-slate-900 hover:bg-slate-800 border border-slate-700 hover:border-slate-600 text-white rounded-2xl transition-all overflow-hidden">
+                <div className="flex flex-col items-start">
+                  <span className="font-bold text-lg text-rose-400">不正解の問題</span>
+                  <span className="text-slate-400 text-sm">{QUESTIONS.filter(q => progress.history?.[q.id] === false).length} 問該当</span>
+                </div>
+                <ChevronRight className="group-hover:translate-x-1 transition-transform text-slate-500" />
+              </button>
+
+              <button onClick={() => startQuiz("review")} className="group relative w-full flex items-center justify-between p-5 bg-slate-900 hover:bg-slate-800 border border-slate-700 hover:border-slate-600 text-white rounded-2xl transition-all overflow-hidden">
+                <div className="flex flex-col items-start">
+                  <span className="font-bold text-lg text-amber-400">要復習の問題</span>
+                  <span className="text-slate-400 text-sm">{QUESTIONS.filter(q => progress.reviews?.[q.id] === true).length} 問該当</span>
+                </div>
+                <ChevronRight className="group-hover:translate-x-1 transition-transform text-slate-500" />
+              </button>
+            </div>
+          </div>
+
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-xl mb-8">
+            <h2 className="text-lg font-bold text-white mb-6">全問学習履歴</h2>
+            <div className="grid grid-cols-5 sm:grid-cols-10 gap-3">
+              {QUESTIONS.map(q => {
+                const isCorrect = progress.history?.[q.id];
+                let bgClass = "bg-slate-950 border-slate-800 text-slate-600"; 
+                if (isCorrect === true) bgClass = "bg-emerald-500/20 border-emerald-500/50 text-emerald-400 font-bold shadow-[0_0_10px_rgba(16,185,129,0.1)]";
+                if (isCorrect === false) bgClass = "bg-rose-500/20 border-rose-500/50 text-rose-400 font-bold shadow-[0_0_10px_rgba(244,63,94,0.1)]";
+                
+                return (
+                  <div key={q.id} className={`aspect-square rounded-xl border flex flex-col items-center justify-center relative transition-all ${bgClass}`}>
+                    <span className="text-sm">{q.id}</span>
+                    {progress.reviews?.[q.id] && (
+                      <div className="absolute -top-1.5 -right-1.5 w-4 h-4 bg-amber-500 rounded-full border-2 border-slate-900 shadow-sm flex items-center justify-center">
+                        <Check size={8} className="text-slate-900" strokeWidth={4}/>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+        </div>
+
+        {/* Resume Modal */}
+        {showResumeModal && pendingProgress && (
+          <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+            <div className="bg-slate-900 border border-slate-700 rounded-3xl p-8 max-w-sm w-full shadow-2xl relative overflow-hidden">
+              <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-amber-500 to-rose-500"></div>
+              <h3 className="text-2xl font-bold text-white mb-4">再開しますか？</h3>
+              <p className="text-slate-300 mb-8 leading-relaxed">
+                前回は<span className="text-white font-bold px-1">【問題 {pendingProgress.progressIndex}】</span>まで進んでいます。中断したモード（{pendingProgress.progressMode}）の続きから再開しますか？
+              </p>
+              <div className="flex flex-col gap-3">
+                <button
+                  onClick={() => {
+                    setMode(pendingProgress.progressMode);
+                    const list = buildQuestionList(pendingProgress.progressMode);
+                    if (pendingProgress.progressIndex >= list.length) {
+                      saveProgressToDB(0, "all", progress.history, progress.reviews);
+                      setShowResumeModal(false);
+                      return;
+                    }
+                    setQuizList(list);
+                    setQuizIndex(pendingProgress.progressIndex);
+                    setShowResumeModal(false);
+                    setScreen("quiz");
+                  }}
+                  className="w-full py-3.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl font-bold transition-all shadow-lg"
+                >
+                  続きから再開する
+                </button>
+                <button
+                  onClick={() => {
+                    setShowResumeModal(false);
+                    saveProgressToDB(0, "all", progress.history, progress.reviews);
+                  }}
+                  className="w-full py-3.5 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-xl font-bold transition-all"
+                >
+                  最初から始める
+                </button>
+              </div>
             </div>
           </div>
         )}
       </div>
-    </div>
-  );
-};
+    );
+  }
 
-export default App;
+  if (screen === "quiz") {
+    const currentQ = quizList[quizIndex];
+    if (!currentQ) return <div className="min-h-screen bg-slate-950 text-white flex items-center justify-center">Loading...</div>;
+
+    return (
+      <div className="min-h-screen bg-slate-950 font-sans pb-20">
+        <div className="max-w-4xl mx-auto px-4 py-8">
+          <div className="flex items-center justify-between mb-8">
+            <button 
+              onClick={() => { 
+                setScreen("dashboard"); 
+                saveProgressToDB(quizIndex, mode, progress.history, progress.reviews); 
+              }} 
+              className="text-slate-400 hover:text-white flex items-center gap-2 font-medium transition-colors px-3 py-2 -ml-3 rounded-lg hover:bg-slate-900"
+            >
+              <Home size={18}/> ホームへ戻る
+            </button>
+            <div className="text-indigo-300 font-bold text-sm bg-indigo-500/10 px-4 py-1.5 rounded-full border border-indigo-500/20 shadow-inner tracking-wide">
+              {currentQ.badge}
+            </div>
+          </div>
+
+          <div className="bg-slate-900 border border-slate-800 rounded-3xl p-6 md:p-10 shadow-2xl mb-6 relative overflow-hidden">
+            <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-indigo-500 to-sky-500"></div>
+            
+            <div className="flex justify-between items-start mb-8">
+              <h2 className="text-xl md:text-2xl font-bold text-slate-100 flex-1 leading-relaxed">
+                <span className="text-indigo-400 mr-4 font-black">Q{quizIndex + 1}.</span>
+                {currentQ.question}
+              </h2>
+            </div>
+            
+            {renderQuestionDiagram(currentQ.id)}
+
+            <div className="space-y-4 mt-10">
+              {currentQ.options.map((opt, idx) => {
+                const isSelected = selectedOption === idx;
+                const isCorrectOption = currentQ.answer === idx;
+                
+                let btnClass = "w-full text-left p-5 rounded-2xl border-2 transition-all font-medium text-slate-200 text-base md:text-lg leading-relaxed shadow-sm ";
+                if (!isAnswered) {
+                  btnClass += "border-slate-700 bg-slate-800/40 hover:bg-slate-800 hover:border-slate-500 hover:-translate-y-0.5 active:translate-y-0";
+                } else {
+                  if (isCorrectOption) {
+                    btnClass += "border-emerald-500 bg-emerald-500/10 text-emerald-100 shadow-[0_0_15px_rgba(16,185,129,0.15)]";
+                  } else if (isSelected) {
+                    btnClass += "border-rose-500 bg-rose-500/10 text-rose-100 shadow-[0_0_15px_rgba(244,63,94,0.15)]";
+                  } else {
+                    btnClass += "border-slate-800 bg-slate-900/50 opacity-40";
+                  }
+                }
+
+                return (
+                  <button key={idx} disabled={isAnswered} onClick={() => handleAnswer(idx)} className={btnClass}>
+                    <div className="flex items-center justify-between gap-4">
+                       <span className="flex-1">{opt}</span>
+                       {isAnswered && isCorrectOption && <Check className="text-emerald-500 shrink-0" size={28}/>}
+                       {isAnswered && isSelected && !isCorrectOption && <X className="text-rose-500 shrink-0" size={28}/>}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {isAnswered && (
+            <div className="bg-slate-900 border border-slate-800 rounded-3xl p-6 md:p-10 shadow-2xl animate-in slide-in-from-bottom-8 fade-in duration-500">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-6 mb-8 border-b border-slate-800 pb-6">
+                <div className="flex items-center gap-3">
+                  {selectedOption === currentQ.answer ? (
+                    <div className="flex items-center gap-3 text-emerald-400 font-black text-3xl tracking-tight">
+                      <div className="w-10 h-10 bg-emerald-500/20 rounded-full flex items-center justify-center">
+                        <Check size={28} strokeWidth={3} />
+                      </div>
+                      正解！
+                    </div>
+                  ) : (
+                    <div className="flex items-center gap-3 text-rose-400 font-black text-3xl tracking-tight">
+                      <div className="w-10 h-10 bg-rose-500/20 rounded-full flex items-center justify-center">
+                        <X size={28} strokeWidth={3} />
+                      </div>
+                      不正解...
+                    </div>
+                  )}
+                </div>
+                
+                <label className="flex items-center gap-3 cursor-pointer group bg-slate-950 p-3 rounded-xl border border-slate-800 hover:border-slate-700 transition-colors w-fit">
+                  <div className={`w-6 h-6 rounded-md border-2 flex items-center justify-center transition-all ${progress.reviews?.[currentQ.id] ? 'bg-amber-500 border-amber-500 shadow-[0_0_10px_rgba(245,158,11,0.3)]' : 'bg-slate-800 border-slate-600 group-hover:border-amber-500'}`}>
+                    {progress.reviews?.[currentQ.id] && <Check size={16} className="text-slate-950 font-bold" strokeWidth={4} />}
+                  </div>
+                  <span className="text-slate-300 group-hover:text-amber-400 transition-colors font-bold text-sm">要復習に登録</span>
+                  <input type="checkbox" className="hidden" checked={progress.reviews?.[currentQ.id] || false} onChange={toggleReview} />
+                </label>
+              </div>
+              
+              <div className="text-slate-300 whitespace-pre-wrap leading-loose font-medium text-[15px]">
+                {currentQ.explanation}
+              </div>
+              
+              {renderExplanationDiagram(currentQ.id)}
+
+              <button 
+                onClick={handleNext} 
+                className="mt-10 w-full py-4 bg-gradient-to-r from-indigo-600 to-sky-600 hover:from-indigo-500 hover:to-sky-500 text-white rounded-2xl font-bold text-lg flex items-center justify-center gap-2 shadow-lg shadow-indigo-900/30 transition-all hover:scale-[1.02] active:scale-[0.98]"
+              >
+                {quizIndex + 1 < quizList.length ? '次の問題へ進む' : 'ダッシュボードへ戻る'} <ArrowRight size={22} />
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  return null;
+}
